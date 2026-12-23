@@ -6,7 +6,7 @@ A scan that has been tested and backtested beats three that haven't been.
 ## Development setup
 
 ```bash
-git clone <repo-url> && cd stockscanner
+git clone https://github.com/vinayaroratech/stockscanner.git && cd stockscanner
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"

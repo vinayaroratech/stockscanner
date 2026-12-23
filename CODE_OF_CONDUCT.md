@@ -12,5 +12,6 @@ language are not tolerated.
   This is a tool project, not an advisory forum.
 - Don't promote paid groups, courses or services.
 
-Report unacceptable behaviour privately to the maintainers. The contact address will be
-listed here when the public repository is created. All reports are handled confidentially.
+Report unacceptable behaviour privately to the maintainer,
+[@vinayaroratech](https://github.com/vinayaroratech), using the contact details on their
+GitHub profile. All reports are handled confidentially.

@@ -46,10 +46,10 @@ dev = [
 [project.scripts]
 stockscanner = "stockscanner.cli:main"
 
-# Repository URLs are added once the public repo exists.
-# [project.urls]
-# Homepage = "https://github.com/<owner>/stockscanner"
-# Issues = "https://github.com/<owner>/stockscanner/issues"
+[project.urls]
+Homepage = "https://github.com/vinayaroratech/stockscanner"
+Issues = "https://github.com/vinayaroratech/stockscanner/issues"
+Changelog = "https://github.com/vinayaroratech/stockscanner/blob/main/CHANGELOG.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "stockscanner.__version__" }
