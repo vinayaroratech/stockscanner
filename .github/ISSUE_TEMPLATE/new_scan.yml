@@ -1,0 +1,26 @@
+name: Scan proposal
+description: Propose a new scan or a change to an existing one
+labels: [scan]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Scans must use only data up to the current bar and scale-free thresholds.
+        Please don't post stock tips; describe the rule, not a stock.
+  - type: textarea
+    id: rule
+    attributes:
+      label: The rule
+      description: Exact conditions, for example "close > 20-day high AND volume > 2x its 20-day average".
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Book, article, Chartink screener, PKScreener function...
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Why should it work?
+      description: Any evidence you have, such as a backtest.

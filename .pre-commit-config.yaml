@@ -1,0 +1,27 @@
+# Uses the tools installed in your environment (pip install -e ".[dev]"),
+# so versions always match CI. Enable with: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff lint
+        entry: ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format-check
+        name: ruff import order
+        entry: ruff check --select I --fix
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: mypy stockscanner
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pytest
+        name: pytest (fast)
+        entry: pytest -q -x
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
