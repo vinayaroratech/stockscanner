@@ -85,6 +85,19 @@ def test_cli_daily(monkeypatch, tmp_path):
     assert cli.main(["daily", "--out", "o", "--scans", "bogus"]) == 2
 
 
+def test_cli_daily_warnings_are_single_unwrapped_lines_in_actions(monkeypatch, tmp_path, capsys):
+    fake_env(monkeypatch, {"AAA": frame()})
+    reason = "x" * 150 + " 100% blocked\nsecond line"
+    monkeypatch.setattr(daily, "update_nse", lambda *a, **k: {
+        "end": dt.date(2026, 12, 23), "errors": [], "actions_error": reason, "action_events": 0})
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["daily", "--out", "o", "--scans", "nr7"]) == 0
+    warn = [ln for ln in capsys.readouterr().out.splitlines() if "not refreshed" in ln]
+    expected = "::warning::corporate actions not refreshed: " + "x" * 150 + " 100%25 blocked%0Asecond line"
+    assert warn == [expected]
+
+
 def test_workflow_is_valid_yaml():
     from pathlib import Path
     wf = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/daily.yml").read_text())

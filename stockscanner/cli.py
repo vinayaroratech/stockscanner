@@ -261,8 +261,11 @@ def _daily(args, cfg: Config) -> int:
     in_actions = bool(os.environ.get("GITHUB_ACTIONS"))
 
     def log(msg: str) -> None:
-        console.print(f"::warning::{msg}" if in_actions else f"[yellow]{msg}[/yellow]",
-                      markup=not in_actions, highlight=False)
+        if in_actions:      # one unwrapped line, or GitHub cuts the annotation short
+            print("::warning::" + msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"),
+                  flush=True)
+        else:
+            console.print(f"[yellow]{msg}[/yellow]", highlight=False)
 
     try:
         with _progress("Downloading NSE bhavcopy") as cb:
