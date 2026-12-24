@@ -72,6 +72,16 @@ def _build_parser() -> argparse.ArgumentParser:
     dc.add_argument("--csv", help="write every issue to this CSV path")
     dsub.add_parser("info", parents=[data_opts], help="what is stored locally")
 
+    dy = sub.add_parser("daily", parents=[data_opts],
+                        help="update NSE data, run scans, write JSON/CSV results (the pipeline job)")
+    dy.add_argument("--out", required=True, help="directory to write results/ and quality/ into")
+    dy.add_argument("--scans", help="comma-separated scan names (default: all, or the config's list)")
+    dy.add_argument("--no-update", action="store_true", help="use the stored data as is")
+    dy.add_argument("--skip-if-current", action="store_true",
+                    help="do nothing if --out already has results for the latest session")
+    dy.add_argument("--fail-on-stale", action="store_true",
+                    help="exit with code 3 if NSE has not published the latest session yet")
+
     p = sub.add_parser("scan", parents=[common], help="run scans on the latest data")
     p.add_argument("--all", action="store_true", help="a stock must match ALL listed scans")
     p.add_argument("--csv", help="write results to this CSV path")
@@ -110,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.cmd == "data":
         return _data(args, cfg)
+    if args.cmd == "daily":
+        return _daily(args, cfg)
 
     try:
         names = _split(args.scans) or cfg.scans or list(REGISTRY)
@@ -232,6 +244,40 @@ def _data(args, cfg: Config) -> int:
     if args.csv:
         issues.to_csv(args.csv, index=False)
         console.print(f"Saved {args.csv}")
+    return 0
+
+
+def _daily(args, cfg: Config) -> int:
+    from .daily import run_daily
+
+    names = _split(args.scans) or cfg.scans or list(REGISTRY)
+    unknown = [n for n in names if n not in REGISTRY]
+    if unknown:
+        console.print(f"[red]Config error:[/red] unknown scan(s): {', '.join(unknown)}")
+        return 2
+    if (args.source or cfg.data_source) != "nse":
+        console.print("[red]`daily` publishes NSE data only; drop --source yahoo.[/red]")
+        return 2
+    in_actions = bool(os.environ.get("GITHUB_ACTIONS"))
+
+    def log(msg: str) -> None:
+        console.print(f"::warning::{msg}" if in_actions else f"[yellow]{msg}[/yellow]",
+                      markup=not in_actions, highlight=False)
+
+    try:
+        with _progress("Downloading NSE bhavcopy") as cb:
+            report = run_daily(_cache_dir(args, cfg), Path(args.out), args.universe or cfg.universe, names,
+                               args.period or cfg.period, cfg.scan_params, update=not args.no_update,
+                               skip_if_current=args.skip_if_current,
+                               progress=None if in_actions else cb, log=log)
+    except RuntimeError as e:
+        console.print(f"[red]{e}[/red]")
+        return 1
+    if report["stale"]:
+        log(f"Data is as of {report['as_of']}, but the {report['expected_session']} session should "
+            "be available. NSE may not have published it yet.")
+        if args.fail_on_stale:
+            return 3
     return 0
 
 

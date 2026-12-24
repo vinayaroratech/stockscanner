@@ -1,0 +1,99 @@
+name: Daily scan
+
+# Runs after NSE publishes the day's bhavcopy, scans the universe, and publishes the
+# results to the `data` branch (one fresh commit, no history). Costs nothing on a
+# public repository.
+#
+# The raw NSE price store lives in the Actions cache, not in git: it is restored at the
+# start of every run and saved again at the end. If the cache is ever evicted, the next
+# run rebuilds it from NSE (about 8 minutes).
+
+on:
+  schedule:
+    - cron: "47 13 * * *"   # 19:17 IST, after NSE usually publishes
+    - cron: "17 17 * * *"   # 22:47 IST, catches late files; does nothing if already published
+  workflow_dispatch:
+    inputs:
+      universe:
+        description: "Universe to scan (nifty50, nifty200, nifty500, midcap150, all, ...)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write            # push to the data branch
+
+concurrency:
+  group: daily-scan
+  cancel-in-progress: false
+
+env:
+  UNIVERSE: ${{ inputs.universe || vars.SCAN_UNIVERSE || 'nifty500' }}
+  PERIOD: ${{ vars.SCAN_PERIOD || '2y' }}
+
+jobs:
+  scan:
+    name: Update data and scan
+    # Forks run it only when started by hand, or if they set the RUN_DAILY variable.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.repository == 'vinayaroratech/stockscanner' ||
+      vars.RUN_DAILY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install stockscanner
+        run: pip install .
+
+      - name: Restore the NSE data store
+        uses: actions/cache/restore@v4
+        with:
+          path: store
+          key: nse-store-${{ github.run_id }}
+          restore-keys: nse-store-
+
+      - name: Get the published results
+        run: |
+          mkdir -p site
+          if git fetch --depth 1 origin data:refs/remotes/origin/data 2>/dev/null; then
+            git archive refs/remotes/origin/data | tar -x -C site
+          else
+            echo "No data branch yet; it will be created."
+          fi
+
+      - name: Update data and run scans
+        run: >-
+          stockscanner daily --cache-dir store --out site
+          --universe "$UNIVERSE" --period "$PERIOD" --skip-if-current
+
+      - name: Save the NSE data store
+        if: always() && hashFiles('store/nse/bhav/*.parquet') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: store
+          key: nse-store-${{ github.run_id }}
+
+      - name: Write the run summary
+        if: always()
+        run: if [ -f site/summary.md ]; then cat site/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Publish results to the data branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/site-index"
+          git --work-tree=site add -A
+          tree=$(git write-tree)
+          old=$(git rev-parse -q --verify "refs/remotes/origin/data^{tree}" || true)
+          if [ "$tree" = "$old" ]; then
+            echo "Results unchanged; nothing to publish."
+            exit 0
+          fi
+          commit=$(git commit-tree "$tree" -m "Results as of $(jq -r .as_of site/results/latest.json)")
+          git push --force origin "$commit:refs/heads/data"

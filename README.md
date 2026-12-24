@@ -1,6 +1,7 @@
 # stockscanner
 
 [![CI](https://github.com/vinayaroratech/stockscanner/actions/workflows/ci.yml/badge.svg)](https://github.com/vinayaroratech/stockscanner/actions/workflows/ci.yml)
+[![Daily scan](https://github.com/vinayaroratech/stockscanner/actions/workflows/daily.yml/badge.svg)](https://github.com/vinayaroratech/stockscanner/actions/workflows/daily.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 
@@ -10,7 +11,7 @@ stockscanner runs 46 technical scans (breakouts, momentum, volume, trend, chart 
 candlestick patterns) over daily price data, and measures what actually happened after
 every past signal, so you can see which scans have an edge and which don't.
 
-> ⚠️ **Not investment advice.** stockscanner is an educational tool. Read the
+> âš ï¸ **Not investment advice.** stockscanner is an educational tool. Read the
 > [disclaimer](DISCLAIMER.md) before using its output.
 
 ## Why stockscanner
@@ -72,6 +73,32 @@ Universes: `nifty50`, `niftynext50`, `nifty100`, `nifty200`, `nifty500`, `midcap
 `midcap100`, `midcap150`, `smallcap50`, `smallcap100`, `smallcap250` and `all`
 (every listed EQ stock). The lists are downloaded from NSE and cached for a week.
 
+## Daily pipeline
+
+A GitHub Actions workflow ([`daily.yml`](.github/workflows/daily.yml)) runs every
+evening after NSE publishes the day's data. It updates the data, runs every scan on the
+Nifty 500 and publishes the results to the
+[`data` branch](https://github.com/vinayaroratech/stockscanner/tree/data):
+
+| File | Contents |
+|---|---|
+| `results/latest.json` | Every match with close, change %, volume vs its 20-day average, delivery % and the scan's details |
+| `results/latest.csv` | The same matches as a flat table |
+| `results/YYYY/YYYY-MM-DD.json` | One file per trading day, kept for a year |
+| `quality/latest.json` | Data quality issues |
+
+Each run also shows a summary table on its Actions page. The job is free on a public
+repository. NSE's raw price files stay in the Actions cache and are not republished;
+only the scan results are. To run it yourself:
+
+```bash
+stockscanner daily --universe nifty500 --out results-dir
+```
+
+In a fork, start the workflow by hand from the Actions tab. To run it on a schedule, set
+the repository variable `RUN_DAILY=true`. Optional variables: `SCAN_UNIVERSE` (default
+`nifty500`) and `SCAN_PERIOD` (default `2y`).
+
 ## Configuration
 
 ```bash
@@ -104,7 +131,7 @@ Command-line flags override the file. Unknown scans or parameters are rejected w
 
 Run `stockscanner list` for one-line descriptions. Many scans are adapted from the rules in
 [PKScreener](https://github.com/pkjmesra/PKScreener) (MIT). Where a PKScreener threshold was
-in raw price units (which treats a ₹50 stock and a ₹5,000 stock differently), it has been
+in raw price units (which treats a â‚¹50 stock and a â‚¹5,000 stock differently), it has been
 rescaled. Code comments mark each place where a scan deliberately differs from PKScreener.
 
 ## How the backtest works
@@ -130,6 +157,7 @@ stockscanner/
   indicators.py RSI, MACD, ATR, Bollinger, Keltner, CCI, MFI, Aroon, PSAR, SuperTrend, Ichimoku...
   scans/        one module per scan group; @scan registers a function
   engine.py     runs scans over a universe
+  daily.py      the daily job: update, scan, write JSON/CSV results
   backtest.py   event-study backtest
   config.py     YAML configuration
   cli.py        command-line interface
@@ -155,7 +183,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for what a scan pull request needs: tests
 
 - [x] 46 scans, backtest, config, CLI
 - [x] NSE official daily data (bhavcopy), corporate-action adjustment, holiday calendar
-- [ ] Free daily pipeline on GitHub Actions
+- [x] Free daily pipeline on GitHub Actions
 - [ ] Public results dashboard (GitHub Pages) and Telegram alerts
 - [ ] Liquidity, relative-strength and market-regime filters
 - [ ] Walk-forward and portfolio-level backtests

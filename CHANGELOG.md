@@ -16,6 +16,10 @@ All notable changes are recorded here. The format follows
   zero-volume days.
 - `stockscanner data update | check | info`, the `--source nse|yahoo` flag and the
   `data_source` config key.
+- `stockscanner daily`: updates NSE data, runs every scan and writes versioned JSON/CSV
+  results, a quality report and a Markdown summary.
+- Daily GitHub Actions workflow that publishes results to the `data` branch, with the
+  NSE price store kept in the Actions cache.
 - More universes from NSE index files: nifty100/200, niftynext50, midcap and smallcap
   indices, and `all` listed EQ stocks.
 
