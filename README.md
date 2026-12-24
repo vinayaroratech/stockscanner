@@ -98,9 +98,10 @@ only the scan results are. To run it yourself:
 stockscanner daily --universe nifty500 --out results-dir
 ```
 
-In a fork, start the workflow by hand from the Actions tab. To run it on a schedule, set
-the repository variable `RUN_DAILY=true`. Optional variables: `SCAN_UNIVERSE` (default
-`nifty500`) and `SCAN_PERIOD` (default `2y`).
+Its universe and period are set with repository variables (`SCAN_UNIVERSE`, default
+`nifty500`; `SCAN_PERIOD`, default `2y`). To run the whole pipeline in your own fork,
+follow [Run your own copy](docs/SETUP.md#run-your-own-copy-fork); the
+[settings reference](docs/SETUP.md#settings-reference) lists every option.
 
 ## Dashboard
 
@@ -108,39 +109,26 @@ The [dashboard](https://vinayaroratech.github.io/stockscanner/) shows the latest
 every matching stock with its close, change, volume against its 20-day average, delivery %
 and the scans it matched. Click a stock for each scan's details and a chart link, click
 scans to see stocks that match all of them, and pick any session from the last year.
-Filters are kept in the URL, so a filtered view can be shared as a link.
+Filtered views can be shared as links, and the results are also available as JSON and CSV.
 
-It is a static page ([`dashboard/`](dashboard/), no build step) that
-[`pages.yml`](.github/workflows/pages.yml) deploys to GitHub Pages with the published
-results after every daily run. In a fork, enable Pages (Settings → Pages → Source:
-GitHub Actions) and set the variable `DEPLOY_PAGES=true`. To preview it locally, put the
-dashboard files next to a `daily` output and serve the folder:
-
-```bash
-stockscanner daily --out site --no-update && cp dashboard/* site/
-python -m http.server --directory site
-```
+**[How to use the dashboard and its data →](docs/DASHBOARD.md)**
 
 ## Telegram alerts
 
-When a new session is published, the daily workflow can post a digest to a Telegram chat
-or channel: the stocks matching the most scans, then each scan's matches, with a link to
-the dashboard.
+When a new session is published, the daily workflow can post a digest to your Telegram
+chat, group or channel: the stocks matching the most scans, then each scan's matches,
+with a link to the dashboard. It takes a bot from @BotFather and two repository secrets.
 
-1. Create a bot: message [@BotFather](https://t.me/BotFather) and send `/newbot`.
-2. Add the bot to your channel or group (as an admin for a channel), or message it
-   directly. Then open `https://api.telegram.org/bot<token>/getUpdates` to find the chat id.
-3. Add the repository secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
-   (Settings → Secrets and variables → Actions).
-4. Optional: set the variable `ALERT_SCANS`, e.g. `breakout52w,volume_spike,golden_cross`,
-   to include only those scans.
+**[Set up Telegram alerts →](docs/SETUP.md#telegram-alerts)**
 
-Without the secrets, the step is skipped. You can preview or send a digest yourself:
+## Documentation
 
-```bash
-stockscanner alert --results site/results/latest.json --dry-run
-TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... stockscanner alert --results site/results/latest.json
-```
+| Guide | Covers |
+|---|---|
+| [Using the dashboard](docs/DASHBOARD.md) | Every column, filter and link; shareable URLs; using the JSON/CSV data in a spreadsheet or code |
+| [Setup guide](docs/SETUP.md) | Every repository setting, secret and variable; running your own copy (fork); Telegram alerts step by step; PyPI releases; troubleshooting |
+| [Contributing](CONTRIBUTING.md) | Development setup, adding a scan, releasing |
+| [Disclaimer](DISCLAIMER.md) | What the results are and aren't |
 
 ## Configuration
 
@@ -206,6 +194,7 @@ stockscanner/
   config.py     YAML configuration
   cli.py        command-line interface
 dashboard/      static results dashboard (GitHub Pages)
+docs/           setup and dashboard guides
 tests/
 ```
 
