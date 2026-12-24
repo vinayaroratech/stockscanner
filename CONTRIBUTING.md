@@ -46,6 +46,15 @@ A scan pull request needs:
 - Prefer readable, explicit trading rules to clever vectorisation.
 - Don't add new dependencies without discussing them in an issue first.
 
+## Releasing (maintainers)
+
+1. Set `__version__` in `stockscanner/__init__.py` and rename the changelog's
+   `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`.
+2. Commit, then tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
+3. [`release.yml`](.github/workflows/release.yml) checks that the tag, version and
+   changelog agree, builds and smoke-tests the package, publishes it to PyPI with trusted
+   publishing (no token is stored) and creates the GitHub release from the changelog.
+
 ## Reporting bugs
 
 Open an issue using the bug template. For a wrong scan result, include the symbol, the date,

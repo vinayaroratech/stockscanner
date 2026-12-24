@@ -25,3 +25,7 @@ stockscanner.yaml
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local editor/agent settings
+.claude/launch.json
+.claude/settings.local.json

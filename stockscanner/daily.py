@@ -96,7 +96,8 @@ def build_report(data: dict[str, pd.DataFrame], scan_names: list[str], universe:
         "scanned": len(current),
         "missing_symbols": sorted(missing),
         "not_current": sorted(set(data) - set(current)),
-        "scans": {n: {"description": REGISTRY[n].description, "count": int(counts.get(n, 0))}
+        "scans": {n: {"description": REGISTRY[n].description, "category": REGISTRY[n].category,
+                      "count": int(counts.get(n, 0))}
                   for n in scan_names},
         "matches": sorted(matches, key=lambda m: (m["scan"], m["symbol"])),
         "quality": {"issues": len(issues), "by_check": issues["check"].value_counts().to_dict()},

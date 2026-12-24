@@ -20,6 +20,11 @@ class Scan:
     description: str
     fn: Callable[..., dict | None]
 
+    @property
+    def category(self) -> str:
+        """The module the scan lives in: breakout, candles, momentum, patterns, trend or volume."""
+        return self.fn.__module__.rsplit(".", 1)[-1]
+
     def run(self, df: pd.DataFrame, **params) -> dict | None:
         if len(df) < MIN_BARS:
             return None

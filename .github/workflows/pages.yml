@@ -1,0 +1,59 @@
+name: Dashboard
+
+# Deploys the static dashboard (dashboard/) to GitHub Pages together with the latest
+# published results from the `data` branch. Runs after every successful daily scan and
+# whenever the dashboard changes.
+#
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths: ["dashboard/**", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: ["Daily scan"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build and deploy
+    # Forks deploy only if they opt in with the DEPLOY_PAGES variable.
+    if: >-
+      (github.repository == 'vinayaroratech/stockscanner' || vars.DEPLOY_PAGES == 'true') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -r dashboard/. _site/
+          if git fetch --depth 1 origin data:refs/remotes/origin/data 2>/dev/null; then
+            git archive refs/remotes/origin/data results quality | tar -x -C _site
+          else
+            echo "::warning::No data branch yet; the dashboard will show a 'not published' notice."
+          fi
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

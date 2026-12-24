@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stockscanner: NSE daily scans</title>
+<meta name="description" content="Daily technical scan results for NSE India equities, from official NSE end-of-day data.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 12l4-5 3 3 6-8' stroke='%232f6fde' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12l4-5 3 3 6-8"/></svg>
+      <span>stockscanner</span>
+    </div>
+    <div class="session">
+      <label for="date">Session</label>
+      <select id="date" aria-label="Trading session"></select>
+    </div>
+    <a class="gh" href="https://github.com/vinayaroratech/stockscanner" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banners"></div>
+
+  <section class="stats" id="stats" aria-live="polite"></section>
+
+  <section class="controls" aria-label="Filters">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-stocks" aria-selected="true" data-view="stocks">Stocks</button>
+      <button role="tab" id="tab-scans" aria-selected="false" data-view="scans">Scans</button>
+    </div>
+    <input id="q" type="search" placeholder="Search symbol" aria-label="Search symbol" autocomplete="off">
+    <select id="category" aria-label="Scan category"><option value="">All categories</option></select>
+    <label class="minhits">At least
+      <select id="minhits" aria-label="Minimum scans matched">
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+        <option value="4">4</option><option value="5">5</option>
+      </select> scans</label>
+    <button id="download" class="ghost" type="button">Download CSV</button>
+  </section>
+
+  <div id="selected" class="selected" hidden></div>
+
+  <section id="view-stocks">
+    <div class="table-wrap">
+      <table id="stocks">
+        <thead><tr>
+          <th data-sort="symbol" scope="col">Symbol</th>
+          <th data-sort="close" class="num" scope="col">Close</th>
+          <th data-sort="change_pct" class="num" scope="col">Change</th>
+          <th data-sort="volume_ratio" class="num" scope="col" title="Volume ÷ average of the previous 20 sessions">Vol ×</th>
+          <th data-sort="deliv_pct" class="num" scope="col" title="Delivery percentage">Deliv %</th>
+          <th data-sort="hits" class="num" scope="col">Scans</th>
+          <th scope="col">Matched</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="empty" class="empty" hidden>No stocks match these filters.</p>
+  </section>
+
+  <section id="view-scans" hidden></section>
+
+  <details class="quality" id="quality-wrap" hidden>
+    <summary>Data quality</summary>
+    <div id="quality"></div>
+  </details>
+</main>
+
+<footer class="wrap foot">
+  <p>Computed from NSE's official end-of-day data, adjusted for splits and bonuses, by the
+    <a href="https://github.com/vinayaroratech/stockscanner">stockscanner</a> daily job.
+    Scan matches are not recommendations. <strong>Not investment advice.</strong></p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

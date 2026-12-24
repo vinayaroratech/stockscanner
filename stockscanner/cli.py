@@ -7,6 +7,8 @@
     stockscanner data update            # download NSE bhavcopies + corporate actions
     stockscanner data check             # data quality report
     stockscanner data info
+    stockscanner daily --out site       # the pipeline job: update, scan, write results
+    stockscanner alert --results site/results/latest.json --dry-run
 
 Settings come from the config file (see config.py); command-line flags override it.
 """
@@ -82,6 +84,14 @@ def _build_parser() -> argparse.ArgumentParser:
     dy.add_argument("--fail-on-stale", action="store_true",
                     help="exit with code 3 if NSE has not published the latest session yet")
 
+    al = sub.add_parser("alert", help="send the daily results to Telegram "
+                                      "(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment)")
+    al.add_argument("--results", required=True, help="path to a results JSON written by `daily`")
+    al.add_argument("--scans", help="comma-separated scans to include (default: all with matches)")
+    al.add_argument("--top", type=int, default=10, help="symbols listed per scan (default 10)")
+    al.add_argument("--dashboard", help="dashboard URL to link at the end of the message")
+    al.add_argument("--dry-run", action="store_true", help="print the messages instead of sending them")
+
     p = sub.add_parser("scan", parents=[common], help="run scans on the latest data")
     p.add_argument("--all", action="store_true", help="a stock must match ALL listed scans")
     p.add_argument("--csv", help="write results to this CSV path")
@@ -112,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
         path.write_text(default_config_yaml(), encoding="utf-8")
         console.print(f"Wrote {path}")
         return 0
+
+    if args.cmd == "alert":
+        return _alert(args)
 
     try:
         cfg = load_config(args.config)
@@ -281,6 +294,35 @@ def _daily(args, cfg: Config) -> int:
             "be available. NSE may not have published it yet.")
         if args.fail_on_stale:
             return 3
+    return 0
+
+
+def _alert(args) -> int:
+    import json
+
+    from .alerts import AlertError, format_alert, send_telegram
+
+    try:
+        report = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        console.print(f"[red]Can't read {args.results}: {e}[/red]")
+        return 1
+    scans = _split(args.scans) or None
+    unknown = [n for n in scans or [] if n not in report.get("scans", {})]
+    if unknown:
+        console.print(f"[red]Unknown scan(s): {', '.join(unknown)}[/red]")
+        return 2
+    messages = format_alert(report, scans, top=args.top, dashboard_url=args.dashboard)
+    if args.dry_run:
+        print("\n\n---\n\n".join(messages))
+        return 0
+    try:
+        send_telegram(os.environ.get("TELEGRAM_BOT_TOKEN", ""), os.environ.get("TELEGRAM_CHAT_ID", ""),
+                      messages)
+    except AlertError as e:
+        console.print(f"[red]Telegram alert failed: {e}[/red]")
+        return 1
+    console.print(f"Sent {len(messages)} Telegram message(s) for {report['as_of']}.")
     return 0
 
 

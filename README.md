@@ -2,16 +2,19 @@
 
 [![CI](https://github.com/vinayaroratech/stockscanner/actions/workflows/ci.yml/badge.svg)](https://github.com/vinayaroratech/stockscanner/actions/workflows/ci.yml)
 [![Daily scan](https://github.com/vinayaroratech/stockscanner/actions/workflows/daily.yml/badge.svg)](https://github.com/vinayaroratech/stockscanner/actions/workflows/daily.yml)
+[![Dashboard](https://img.shields.io/badge/dashboard-live-2f6fde.svg)](https://vinayaroratech.github.io/stockscanner/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 
 **An open-source technical stock scanner for NSE India equities, with honest backtests.**
 
+**[Today's results on the dashboard →](https://vinayaroratech.github.io/stockscanner/)**
+
 stockscanner runs 46 technical scans (breakouts, momentum, volume, trend, chart and
 candlestick patterns) over daily price data, and measures what actually happened after
 every past signal, so you can see which scans have an edge and which don't.
 
-> âš ï¸ **Not investment advice.** stockscanner is an educational tool. Read the
+> ⚠️ **Not investment advice.** stockscanner is an educational tool. Read the
 > [disclaimer](DISCLAIMER.md) before using its output.
 
 ## Why stockscanner
@@ -99,6 +102,46 @@ In a fork, start the workflow by hand from the Actions tab. To run it on a sched
 the repository variable `RUN_DAILY=true`. Optional variables: `SCAN_UNIVERSE` (default
 `nifty500`) and `SCAN_PERIOD` (default `2y`).
 
+## Dashboard
+
+The [dashboard](https://vinayaroratech.github.io/stockscanner/) shows the latest results:
+every matching stock with its close, change, volume against its 20-day average, delivery %
+and the scans it matched. Click a stock for each scan's details and a chart link, click
+scans to see stocks that match all of them, and pick any session from the last year.
+Filters are kept in the URL, so a filtered view can be shared as a link.
+
+It is a static page ([`dashboard/`](dashboard/), no build step) that
+[`pages.yml`](.github/workflows/pages.yml) deploys to GitHub Pages with the published
+results after every daily run. In a fork, enable Pages (Settings → Pages → Source:
+GitHub Actions) and set the variable `DEPLOY_PAGES=true`. To preview it locally, put the
+dashboard files next to a `daily` output and serve the folder:
+
+```bash
+stockscanner daily --out site --no-update && cp dashboard/* site/
+python -m http.server --directory site
+```
+
+## Telegram alerts
+
+When a new session is published, the daily workflow can post a digest to a Telegram chat
+or channel: the stocks matching the most scans, then each scan's matches, with a link to
+the dashboard.
+
+1. Create a bot: message [@BotFather](https://t.me/BotFather) and send `/newbot`.
+2. Add the bot to your channel or group (as an admin for a channel), or message it
+   directly. Then open `https://api.telegram.org/bot<token>/getUpdates` to find the chat id.
+3. Add the repository secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+   (Settings → Secrets and variables → Actions).
+4. Optional: set the variable `ALERT_SCANS`, e.g. `breakout52w,volume_spike,golden_cross`,
+   to include only those scans.
+
+Without the secrets, the step is skipped. You can preview or send a digest yourself:
+
+```bash
+stockscanner alert --results site/results/latest.json --dry-run
+TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... stockscanner alert --results site/results/latest.json
+```
+
 ## Configuration
 
 ```bash
@@ -131,7 +174,7 @@ Command-line flags override the file. Unknown scans or parameters are rejected w
 
 Run `stockscanner list` for one-line descriptions. Many scans are adapted from the rules in
 [PKScreener](https://github.com/pkjmesra/PKScreener) (MIT). Where a PKScreener threshold was
-in raw price units (which treats a â‚¹50 stock and a â‚¹5,000 stock differently), it has been
+in raw price units (which treats a ₹50 stock and a ₹5,000 stock differently), it has been
 rescaled. Code comments mark each place where a scan deliberately differs from PKScreener.
 
 ## How the backtest works
@@ -158,9 +201,11 @@ stockscanner/
   scans/        one module per scan group; @scan registers a function
   engine.py     runs scans over a universe
   daily.py      the daily job: update, scan, write JSON/CSV results
+  alerts.py     Telegram digest of the daily results
   backtest.py   event-study backtest
   config.py     YAML configuration
   cli.py        command-line interface
+dashboard/      static results dashboard (GitHub Pages)
 tests/
 ```
 
@@ -184,7 +229,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for what a scan pull request needs: tests
 - [x] 46 scans, backtest, config, CLI
 - [x] NSE official daily data (bhavcopy), corporate-action adjustment, holiday calendar
 - [x] Free daily pipeline on GitHub Actions
-- [ ] Public results dashboard (GitHub Pages) and Telegram alerts
+- [x] Public results dashboard (GitHub Pages) and Telegram alerts
 - [ ] Liquidity, relative-strength and market-regime filters
 - [ ] Walk-forward and portfolio-level backtests
 - [ ] PyPI release

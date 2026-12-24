@@ -20,11 +20,20 @@ All notable changes are recorded here. The format follows
   results, a quality report and a Markdown summary.
 - Daily GitHub Actions workflow that publishes results to the `data` branch, with the
   NSE price store kept in the Actions cache.
+- Results dashboard (`dashboard/`), deployed to GitHub Pages with the latest results by
+  the new `pages.yml` workflow: stocks by number of scans matched, scan filters with
+  "match all", per-scan details, chart links, past sessions and CSV download.
+- `stockscanner alert`: a Telegram digest of the daily results, sent by the daily
+  workflow when a new session is published and the bot secrets are set.
+- Release workflow: pushing a `v*` tag publishes to PyPI with trusted publishing and
+  creates a GitHub release from the changelog.
+- Each scan now has a category (its module), included in the daily results.
 - More universes from NSE index files: nifty100/200, niftynext50, midcap and smallcap
   indices, and `all` listed EQ stocks.
 
 ### Fixed
 
+- The warning sign and rupee symbols in the README were double-encoded.
 - A non-JSON reply from NSE's website API (bot protection, expired cookies) is retried
   with fresh cookies and no longer crashes the update. If corporate actions still can't
   be fetched, the daily report carries a warning that prices may be unadjusted, and the
