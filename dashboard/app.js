@@ -9,7 +9,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   dates: [], latest: null, report: null, quality: null,
   view: "stocks", q: "", category: "", minhits: 1,
-  selected: new Set(), sort: { key: "hits", dir: -1 }, open: new Set(),
+  selected: new Set(), sort: { key: "hits", dir: -1 }, open: new Set(), loading: 0,
 };
 
 // ---------- helpers ----------
@@ -91,11 +91,12 @@ function stocks() {
 function renderBanners() {
   const r = state.report, el = $("#banners");
   const msgs = [];
-  if (r.as_of !== state.latest) msgs.push(`You are viewing an earlier session (${niceDate(r.as_of)}).`);
+  if (r.as_of !== state.latest) msgs.push({ html: `You are viewing an earlier session (${esc(niceDate(r.as_of))}).` +
+    ` <button type="button" id="to-latest">Back to latest (${esc(niceDate(state.latest))})</button>` });
   if (r.stale) msgs.push(`Data is as of ${niceDate(r.as_of)}, but the ${niceDate(r.expected_session)} ` +
     "session should be available. NSE may not have published it yet.");
   for (const w of r.warnings || []) msgs.push(w);
-  el.innerHTML = msgs.map((m) => `<div class="banner" role="status">${esc(m)}</div>`).join("");
+  el.innerHTML = msgs.map((m) => `<div class="banner" role="status">${m.html ?? esc(m)}</div>`).join("");
 }
 
 function renderStats(list) {
@@ -196,6 +197,22 @@ function renderQuality() {
       `<td>${esc(i.date ?? "")}</td><td>${esc(i.detail ?? "")}</td></tr>`).join("") + "</tbody></table>";
 }
 
+// state.dates is newest first, so "previous" (older) is the next index.
+function neighbours() {
+  const i = state.dates.indexOf(state.report.as_of);
+  return { older: i < 0 ? undefined : state.dates[i + 1], newer: i <= 0 ? undefined : state.dates[i - 1] };
+}
+
+function renderNav() {
+  const { older, newer } = neighbours();
+  for (const [id, target, word] of [["#prev", older, "Previous"], ["#next", newer, "Next"]]) {
+    const b = $(id);
+    b.disabled = !target || state.loading > 0;
+    b.title = target ? `${word} session: ${niceDate(target)} (${word === "Previous" ? "←" : "→"} key)`
+      : `No ${word.toLowerCase()} session`;
+  }
+}
+
 function render() {
   const list = stocks();
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === state.view));
@@ -205,6 +222,7 @@ function render() {
   $("#category").value = state.category;
   $("#minhits").value = String(Math.min(state.minhits, 5));
   renderBanners();
+  renderNav();
   renderStats(list);
   renderSelected();
   if (state.view === "stocks") renderStocks(list); else renderScans();
@@ -226,6 +244,14 @@ function wire() {
   $("#category").addEventListener("change", (e) => { state.category = e.target.value; render(); });
   $("#minhits").addEventListener("change", (e) => { state.minhits = parseInt(e.target.value, 10); render(); });
   $("#date").addEventListener("change", (e) => loadDate(e.target.value));
+  $("#prev").addEventListener("click", () => { const d = neighbours().older; if (d) loadDate(d); });
+  $("#next").addEventListener("click", () => { const d = neighbours().newer; if (d) loadDate(d); });
+  document.addEventListener("keydown", (e) => {     // ← / → step through sessions
+    const typing = e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]");
+    if (e.altKey || e.ctrlKey || e.metaKey || typing) return;
+    const id = { ArrowLeft: "#prev", ArrowRight: "#next" }[e.key];
+    if (id && !$(id).disabled) { e.preventDefault(); $(id).click(); }
+  });
   $("#download").addEventListener("click", downloadCSV);
   document.querySelectorAll("#stocks th[data-sort]").forEach((th) => th.addEventListener("click", () => {
     const key = th.dataset.sort;
@@ -238,6 +264,7 @@ function wire() {
     const card = e.target.closest("[data-card]");
     if (card) { state.selected = new Set([card.dataset.card]); state.view = "stocks"; render(); return; }
     if (e.target.closest("#clear")) { state.selected.clear(); render(); return; }
+    if (e.target.closest("#to-latest")) { loadDate(state.latest); return; }
     const row = e.target.closest("tr.row");
     if (row && !e.target.closest("a")) {
       const s = row.dataset.symbol;
@@ -262,16 +289,27 @@ function downloadCSV() {
 
 // ---------- loading ----------
 async function loadDate(date) {
+  const ticket = ++state.loading;          // only the latest request may update the page
+  renderNav();
   try {
-    state.report = date === state.latest || !date
+    const report = date === state.latest || !date
       ? await getJSON("results/latest.json")
       : await getJSON(`results/${date.slice(0, 4)}/${date}.json`);
+    if (ticket !== state.loading) return;
+    state.report = report;
     state.open.clear();
-    $("#date").value = state.report.as_of;
-    render();
+    $("#date").value = report.as_of;
   } catch (err) {
-    $("#banners").innerHTML = `<div class="banner error" role="alert">Could not load results for ${esc(date)}: ${esc(err.message)}</div>`;
+    if (ticket !== state.loading) return;
+    $("#date").value = state.report.as_of;
+    state.loading = 0;
+    render();
+    $("#banners").insertAdjacentHTML("afterbegin",
+      `<div class="banner error" role="alert">Could not load results for ${esc(niceDate(date))}: ${esc(err.message)}</div>`);
+    return;
   }
+  state.loading = 0;
+  render();
 }
 
 async function main() {

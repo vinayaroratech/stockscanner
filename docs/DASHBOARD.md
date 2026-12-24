@@ -9,9 +9,15 @@ for research, not a list of recommendations; see the [disclaimer](../DISCLAIMER.
 
 ## The page
 
-**Header.** The session picker lists every trading day of the last year. A banner
-appears when you view an older session, when the latest data is stale, or when the
-day's results carry a data warning.
+**Header.** The session picker lists every trading day of the last year. The **‹** and
+**›** buttons beside it step to the previous and next trading session; the **←** and
+**→** keys do the same (except while typing in the search box). Hover over a button to
+see which date it goes to. **‹** is greyed out on the oldest available session and **›** on the
+latest. Your filters stay as they are when you change day, so you can follow a scan or a
+stock from one session to the next.
+
+A banner appears when you view an earlier session, with a **Back to latest** button,
+when the latest data is stale, or when the day's results carry a data warning.
 
 **Summary cards.** The session and universe, stocks scanned, stocks matching the
 current filters, how many scans found anything, and when the results were generated

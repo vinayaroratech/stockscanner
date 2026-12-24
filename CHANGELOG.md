@@ -28,6 +28,8 @@ All notable changes are recorded here. The format follows
 - Release workflow: pushing a `v*` tag publishes to PyPI with trusted publishing and
   creates a GitHub release from the changelog.
 - Each scan now has a category (its module), included in the daily results.
+- Dashboard: previous/next session buttons and ←/→ keys, disabled at the oldest and
+  latest session, and a "Back to latest" button on earlier sessions.
 - Setup guide (`docs/SETUP.md`: every repository setting, secret and variable, forks,
   Telegram step by step, troubleshooting) and dashboard guide (`docs/DASHBOARD.md`).
 - More universes from NSE index files: nifty100/200, niftynext50, midcap and smallcap
