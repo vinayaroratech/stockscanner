@@ -1,0 +1,17 @@
+{
+ "as_of": "2026-12-24",
+ "issues": [
+  {
+   "symbol": "SIEMENS",
+   "check": "big_jump",
+   "date": "2025-04-07",
+   "detail": "close 4928.15 -> 2812.45 (-42.9%): missing split/bonus/demerger?"
+  },
+  {
+   "symbol": "VEDL",
+   "check": "big_jump",
+   "date": "2026-04-30",
+   "detail": "close 773.6 -> 271.55 (-64.9%): missing split/bonus/demerger?"
+  }
+ ]
+}
