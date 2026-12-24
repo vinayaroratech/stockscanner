@@ -19,6 +19,7 @@ import contextlib
 import datetime as dt
 import io
 import time
+from typing import Any
 
 import pandas as pd
 import requests
@@ -110,6 +111,25 @@ class NSEClient:
             time.sleep(1.5 * (attempt + 1))
         raise NSEError(f"{url}: {last_err}")
 
+    def _get_json(self, url: str) -> Any:
+        """GET an API URL and decode JSON. NSE sometimes answers with an HTML or empty page
+        (bot protection, expired cookies); that is retried with fresh cookies, then raised
+        as NSEError with the start of the reply so the cause shows in logs."""
+        last_err = ""
+        for _ in range(self.retries):
+            r = self._get(url, api=True)
+            if r is None:
+                return None
+            try:
+                return r.json()
+            except ValueError:
+                snippet = " ".join(r.text[:120].split())
+                last_err = (f"expected JSON, got {r.headers.get('Content-Type', 'no content type')} "
+                            f"({len(r.text)} bytes): {snippet!r}")
+                self._warmed = False
+                time.sleep(2)
+        raise NSEError(f"{url}: {last_err}")
+
     def bhavcopy(self, day: dt.date) -> pd.DataFrame | None:
         """Full bhavcopy for a day, or None if NSE has no file for that date."""
         r = self._get(f"{ARCHIVE}/products/content/sec_bhavdata_full_{day:%d%m%Y}.csv")
@@ -120,15 +140,15 @@ class NSEClient:
     def corporate_actions(self, start: dt.date, end: dt.date) -> list[dict]:
         url = (f"{SITE}/api/corporates-corporateActions?index=equities"
                f"&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}")
-        r = self._get(url, api=True)
-        return list(r.json()) if r is not None else []
+        data = self._get_json(url)
+        return list(data) if data is not None else []
 
     def holidays(self) -> list[dt.date]:
         """This year's trading holidays for the cash market (CM)."""
-        r = self._get(f"{SITE}/api/holiday-master?type=trading", api=True)
-        if r is None:
+        data = self._get_json(f"{SITE}/api/holiday-master?type=trading")
+        if data is None:
             return []
-        return [dt.datetime.strptime(h["tradingDate"], "%d-%b-%Y").date() for h in r.json().get("CM", [])]
+        return [dt.datetime.strptime(h["tradingDate"], "%d-%b-%Y").date() for h in data.get("CM", [])]
 
     def index_constituents(self, name: str) -> list[str]:
         if name == "all":

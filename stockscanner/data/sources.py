@@ -43,8 +43,9 @@ def update_nse(cache_dir: Path, period: str, client: NSEClient | None = None,
         try:
             n, unparsed = actions.refresh(client, start, today_ist(now))
             stats["actions"], stats["unparsed_actions"] = n, unparsed
-        except NSEError as e:
+        except (NSEError, ValueError, OSError) as e:    # never let a bad API reply stop the update
             stats["actions_error"] = str(e)
+    stats["action_events"] = len(actions.load())
     stats["end"] = end
     return stats
 

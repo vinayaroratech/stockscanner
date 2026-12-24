@@ -280,3 +280,46 @@ def test_cli_data_info_and_check_on_empty_store(tmp_path, monkeypatch, capsys):
     assert cli.main(["data", "info"]) == 0
     assert "No NSE data" in capsys.readouterr().out
     assert cli.main(["data", "check", "--symbols", "AAA"]) == 1
+
+
+def _response(body: bytes, ctype: str = "text/html"):
+    import requests
+    r = requests.Response()
+    r.status_code, r._content = 200, body
+    r.headers["Content-Type"] = ctype
+    return r
+
+
+def test_api_non_json_reply_is_retried_then_raised(monkeypatch):
+    import requests
+
+    from stockscanner.data import nse
+    monkeypatch.setattr(nse.time, "sleep", lambda s: None)
+    replies = [_response(b"\n<html>Access Denied</html>")] * 4
+    calls: list[str] = []
+
+    def get(url, **kw):
+        calls.append(url)
+        return replies.pop(0) if url != nse.SITE else _response(b"home")
+    session = requests.Session()
+    monkeypatch.setattr(session, "get", get)
+    client = nse.NSEClient(delay=0, retries=2, session=session)
+    with pytest.raises(NSEError, match=r"expected JSON.*Access Denied"):
+        client.corporate_actions(dt.date(2026, 1, 1), dt.date(2026, 2, 1))
+    assert calls.count(nse.SITE) == 2            # cookies refreshed before each retry
+    replies[:] = [_response(b"<html></html>"), _response(b'{"CM": []}', "application/json")]
+    assert client.holidays() == []                # recovers on the retry
+
+
+def test_update_nse_survives_bad_corporate_actions_reply(tmp_path):
+    from stockscanner.data.sources import update_nse
+    day = dt.date(2026, 12, 23)
+
+    class BadActions(FakeClient):
+        def corporate_actions(self, start, end):
+            raise ValueError("Expecting value: line 2 column 1 (char 1)")
+    client = BadActions(files={day: bhav_text(day, [("AAA", "EQ", 100, 100, 101, 99, 100, 1000)])})
+    now = dt.datetime(2026, 12, 23, 18, 0, tzinfo=IST)
+    stats = update_nse(tmp_path, "1mo", client=client, now=now)
+    assert stats["added"] >= 1 and stats["end"] == day
+    assert "Expecting value" in stats["actions_error"] and stats["action_events"] == 0

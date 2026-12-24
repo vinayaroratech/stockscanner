@@ -23,6 +23,13 @@ All notable changes are recorded here. The format follows
 - More universes from NSE index files: nifty100/200, niftynext50, midcap and smallcap
   indices, and `all` listed EQ stocks.
 
+### Fixed
+
+- A non-JSON reply from NSE's website API (bot protection, expired cookies) is retried
+  with fresh cookies and no longer crashes the update. If corporate actions still can't
+  be fetched, the daily report carries a warning that prices may be unadjusted, and the
+  next run republishes once they are available.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

@@ -91,3 +91,19 @@ def test_workflow_is_valid_yaml():
     steps = wf["jobs"]["scan"]["steps"]
     assert any("stockscanner daily" in s.get("run", "") for s in steps)
     assert wf["permissions"] == {"contents": "write"}
+
+
+def test_missing_adjustments_warn_and_get_republished(monkeypatch, tmp_path):
+    out = tmp_path / "out"
+    fake_env(monkeypatch, {"AAA": frame()})
+    monkeypatch.setattr(daily, "update_nse", lambda *a, **k: {
+        "end": dt.date(2026, 12, 23), "errors": [], "actions_error": "blocked", "action_events": 0})
+    logs: list[str] = []
+    rep = daily.run_daily(tmp_path, out, "nifty50", ["nr7"], skip_if_current=True, log=logs.append)
+    assert "NOT adjusted" in rep["warnings"][0]
+    assert "NOT adjusted" in (out / "summary.md").read_text(encoding="utf-8")
+    assert any("blocked" in m for m in logs)
+    # the next run gets the corporate actions: same session, but it must not be skipped
+    fake_env(monkeypatch, {"AAA": frame()})
+    again = daily.run_daily(tmp_path, out, "nifty50", ["nr7"], skip_if_current=True, log=lambda m: None)
+    assert "skipped" not in again and again["warnings"] == []

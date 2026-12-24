@@ -67,6 +67,7 @@ def _snapshot(df: pd.DataFrame) -> dict[str, Any]:
 def build_report(data: dict[str, pd.DataFrame], scan_names: list[str], universe: str,
                  symbols: list[str], missing: list[str], expected: dt.date | None,
                  params: dict | None = None, now: dt.datetime | None = None,
+                 warnings: list[str] | None = None,
                  ) -> tuple[dict[str, Any], pd.DataFrame]:
     """(report, quality issues). Only symbols with a bar on the latest date are scanned."""
     as_of = max(df.index[-1] for df in data.values()).date()
@@ -89,6 +90,7 @@ def build_report(data: dict[str, pd.DataFrame], scan_names: list[str], universe:
         "as_of": as_of,
         "expected_session": expected,
         "stale": bool(expected and as_of < expected),
+        "warnings": list(warnings or []),
         "universe": universe,
         "symbols": len(symbols),
         "scanned": len(current),
@@ -106,6 +108,8 @@ def summary_markdown(report: dict[str, Any], top: int = 15) -> str:
     if report["stale"]:
         lines += [f"> **Warning:** data is older than the expected session "
                   f"({report['expected_session']}). NSE may not have published it yet.", ""]
+    for w in report.get("warnings", []):
+        lines += [f"> **Warning:** {w}", ""]
     lines += [f"{len(report['matches'])} matches across {report['scanned']} stocks; "
               f"{report['quality']['issues']} data quality issue(s).", "",
               "| scan | matches | top symbols |", "|---|---:|---|"]
@@ -175,6 +179,7 @@ def run_daily(cache_dir: Path, out: Path, universe: str = "nifty500", scan_names
     With `skip_if_current`, nothing is rewritten when the existing results already cover
     the expected session for the same universe (the returned report has "skipped": True)."""
     expected = None
+    warnings: list[str] = []
     if update:
         stats = update_nse(cache_dir, period, progress=progress, now=now)
         expected = stats["end"]
@@ -182,10 +187,18 @@ def run_daily(cache_dir: Path, out: Path, universe: str = "nifty500", scan_names
             log(f"{len(stats['errors'])} day(s) failed to download, e.g. {stats['errors'][0]}")
         if stats.get("actions_error"):
             log(f"corporate actions not refreshed: {stats['actions_error']}")
+            if stats.get("action_events"):
+                warnings.append(f"NSE corporate actions could not be refreshed; split/bonus adjustments "
+                                f"use the {stats['action_events']} events already cached.")
+            else:
+                warnings.append("NSE corporate actions could not be fetched, so prices are NOT adjusted "
+                                "for splits or bonuses. Results for stocks with a recent split or bonus "
+                                "may be wrong.")
     latest = Path(out) / "results" / "latest.json"
     if skip_if_current and expected and latest.exists():
         prev = json.loads(latest.read_text(encoding="utf-8"))
-        if prev.get("as_of") == expected.isoformat() and prev.get("universe") == universe:
+        fixed = bool(prev.get("warnings")) and not warnings     # e.g. adjustments now available
+        if prev.get("as_of") == expected.isoformat() and prev.get("universe") == universe and not fixed:
             log(f"results for {expected} are already published; nothing to do")
             return {**prev, "skipped": True}
     symbols = load_universe(universe, cache_dir)
@@ -193,7 +206,7 @@ def run_daily(cache_dir: Path, out: Path, universe: str = "nifty500", scan_names
     if not data:
         raise RuntimeError("no NSE data in the store; is nseindia.com reachable from here?")
     report, issues = build_report(data, scan_names or list(REGISTRY), universe, symbols, missing,
-                                  expected, params, now)
+                                  expected, params, now, warnings)
     write_outputs(report, issues, out)
     log(f"as of {report['as_of']}: {len(report['matches'])} matches, "
         f"{report['quality']['issues']} quality issue(s){' (STALE)' if report['stale'] else ''}")
