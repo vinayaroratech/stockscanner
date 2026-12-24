@@ -32,7 +32,8 @@ class Config:
     cost_bps: float = 20.0
     scans: list[str] | None = None            # None = every registered scan
     scan_params: dict[str, dict[str, Any]] = field(default_factory=dict)
-    source: str = "defaults"
+    data_source: str = "nse"                  # nse | yahoo
+    source: str = "defaults"                  # where this config was read from
 
 
 def scan_defaults(name: str) -> dict[str, Any]:
@@ -72,7 +73,8 @@ def load_config(path: str | Path | None = None) -> Config:
     raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         raise ConfigError(f"{p}: top level must be a mapping")
-    known = {"universe", "period", "backtest_period", "cache_dir", "cost_bps", "scans", "scan_params"}
+    known = {"universe", "period", "backtest_period", "cache_dir", "cost_bps", "scans", "scan_params",
+             "data_source"}
     unknown = sorted(set(raw) - known)
     if unknown:
         raise ConfigError(f"{p}: unknown key(s) {unknown}; allowed: {sorted(known)}")
@@ -83,7 +85,11 @@ def load_config(path: str | Path | None = None) -> Config:
         missing = [s for s in scans if s not in REGISTRY]
         if missing:
             raise ConfigError(f"'scans': unknown scan(s) {missing}")
+    data_source = str(raw.get("data_source", Config.data_source)).lower()
+    if data_source not in ("nse", "yahoo"):
+        raise ConfigError(f"'data_source' must be nse or yahoo, not '{data_source}'")
     cfg = Config(
+        data_source=data_source,
         universe=str(raw.get("universe", Config.universe)),
         period=str(raw.get("period", Config.period)),
         backtest_period=str(raw.get("backtest_period", Config.backtest_period)),
@@ -101,7 +107,8 @@ def default_config_yaml() -> str:
     lines = [
         "# stockscanner configuration. Remove anything you don't want to change;",
         "# missing values fall back to the built-in defaults.",
-        "universe: nifty50        # nifty50 | nifty500",
+        "data_source: nse         # nse (official bhavcopy, adjusted locally) | yahoo",
+        "universe: nifty50        # nifty50 | nifty200 | nifty500 | midcap150 | all ... (see --help)",
         "period: 2y               # history downloaded for `scan`",
         "backtest_period: 5y      # history downloaded for `backtest`",
         "cache_dir: cache",

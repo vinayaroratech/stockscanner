@@ -24,6 +24,9 @@ every past signal, so you can see which scans have an edge and which don't.
   backtest never looks at future data.
 - **Configurable.** Every threshold lives in one YAML file, which is validated so that
   typos fail loudly.
+- **Official data.** Prices come from NSE's own daily bhavcopy files, adjusted for splits
+  and bonuses from NSE's corporate-action announcements and checked for bad bars.
+  Yahoo Finance is available as an alternative.
 - **Free to run.** No API keys and no paid data.
 
 ## Quick start
@@ -42,6 +45,32 @@ stockscanner backtest --scans volume_spike --horizon 10
 ```
 
 Run scans after the market closes (15:30 IST); before then, the latest daily bar is incomplete.
+
+## Data
+
+By default, prices come from NSE's daily **bhavcopy** files, the exchange's official
+end-of-day prices, which also include delivery percentage. They are stored under
+`cache/nse/` and updated automatically before each scan. The first run downloads the
+whole period, at roughly one second per trading day (about 8 minutes for two years);
+after that, each update fetches only the new days. Weekends and holidays are checked once
+too, so special sessions such as Budget-day weekends and Muhurat trading are included.
+
+```bash
+stockscanner data update --period 5y    # backfill or update (safe to interrupt and re-run)
+stockscanner data check --universe nifty500    # quality report
+stockscanner data info
+stockscanner scan --source yahoo        # use Yahoo Finance instead
+```
+
+NSE publishes raw prices, so a 1:5 split looks like an 80% crash. stockscanner reads
+splits, bonuses and consolidations from NSE's corporate-action announcements and adjusts
+earlier prices when the data is loaded. Dividends are not adjusted. Rights issues and
+demergers can't be read reliably from the announcement text, so `data check` flags any
+move over 40% that no adjustment explains.
+
+Universes: `nifty50`, `niftynext50`, `nifty100`, `nifty200`, `nifty500`, `midcap50`,
+`midcap100`, `midcap150`, `smallcap50`, `smallcap100`, `smallcap250` and `all`
+(every listed EQ stock). The lists are downloaded from NSE and cached for a week.
 
 ## Configuration
 
@@ -97,7 +126,7 @@ Known limitations, also printed with every report:
 
 ```
 stockscanner/
-  data/         price download + cache, symbol universes
+  data/         NSE bhavcopy store, corporate actions, calendar, quality checks, Yahoo, universes
   indicators.py RSI, MACD, ATR, Bollinger, Keltner, CCI, MFI, Aroon, PSAR, SuperTrend, Ichimoku...
   scans/        one module per scan group; @scan registers a function
   engine.py     runs scans over a universe
@@ -125,7 +154,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for what a scan pull request needs: tests
 ## Roadmap
 
 - [x] 46 scans, backtest, config, CLI
-- [ ] NSE official daily data (bhavcopy), corporate-action adjustment, holiday calendar
+- [x] NSE official daily data (bhavcopy), corporate-action adjustment, holiday calendar
 - [ ] Free daily pipeline on GitHub Actions
 - [ ] Public results dashboard (GitHub Pages) and Telegram alerts
 - [ ] Liquidity, relative-strength and market-regime filters
@@ -134,4 +163,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for what a scan pull request needs: tests
 
 ## License
 
-[MIT](LICENSE). Not affiliated with NSE, Yahoo, or PKScreener.
+[MIT](LICENSE). Not affiliated with NSE, Yahoo, or PKScreener. NSE data is downloaded
+by each user from NSE's public website for personal use; check NSE's terms before
+redistributing it.

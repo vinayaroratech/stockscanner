@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- NSE official daily data as the default source: full bhavcopies (with delivery %) are
+  downloaded into a local Parquet store, one file per year, and kept up to date automatically.
+- Split, bonus and consolidation adjustment from NSE's corporate-action announcements,
+  applied when data is read (raw prices are stored as published).
+- NSE trading calendar with cached holidays; closed days are remembered and never re-requested.
+- Data quality checks: OHLC consistency, unexplained jumps, missing days, stale symbols,
+  zero-volume days.
+- `stockscanner data update | check | info`, the `--source nse|yahoo` flag and the
+  `data_source` config key.
+- More universes from NSE index files: nifty100/200, niftynext50, midcap and smallcap
+  indices, and `all` listed EQ stocks.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

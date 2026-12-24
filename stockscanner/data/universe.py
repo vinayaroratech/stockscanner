@@ -1,16 +1,14 @@
 """Symbol universes for NSE.
 
-`nifty50` is bundled (fast, offline). `nifty500` is fetched from NSE's public
-index file and cached locally; if the fetch fails you get a clear error and can
-fall back to `--symbols` or `nifty50`.
+Index constituents come from NSE's public index files (nifty50, nifty500, midcap150, ...)
+and are cached locally. A copy of the Nifty 50 is bundled as an offline fallback.
 """
 from __future__ import annotations
 
-import io
+import time
 from pathlib import Path
 
-import pandas as pd
-import requests
+from .nse import INDEX_FILES, NSEClient, NSEError
 
 NIFTY50 = [
     "RELIANCE", "TCS", "HDFCBANK", "ICICIBANK", "INFY", "HINDUNILVR", "ITC", "SBIN",
@@ -22,7 +20,7 @@ NIFTY50 = [
     "HDFCLIFE", "TATACONSUM", "BAJAJ-AUTO", "SHRIRAMFIN", "TRENT", "BEL",
 ]
 
-NIFTY500_URL = "https://archives.nseindia.com/content/indices/ind_nifty500list.csv"
+MAX_AGE_DAYS = 7         # index lists change at most twice a year; refresh weekly
 
 
 def to_yahoo(symbol: str) -> str:
@@ -31,23 +29,29 @@ def to_yahoo(symbol: str) -> str:
     return s if s.endswith(".NS") else f"{s}.NS"
 
 
-def _nifty500(cache_dir: Path) -> list[str]:
-    cache = cache_dir / "nifty500.csv"
-    if cache.exists():
-        df = pd.read_csv(cache)
-    else:
-        r = requests.get(NIFTY500_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-        r.raise_for_status()
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        cache.write_text(r.text, encoding="utf-8")
-        df = pd.read_csv(io.StringIO(r.text))
-    return df["Symbol"].dropna().astype(str).tolist()
+def universe_names() -> list[str]:
+    return ["all", *INDEX_FILES]
 
 
-def load_universe(name: str, cache_dir: Path) -> list[str]:
+def load_universe(name: str, cache_dir: Path, client: NSEClient | None = None) -> list[str]:
+    """Symbols of an NSE index (or `all` listed EQ stocks), cached for a week.
+
+    `nifty50` falls back to the bundled list when NSE can't be reached."""
     name = name.lower()
-    if name == "nifty50":
-        return list(NIFTY50)
-    if name == "nifty500":
-        return _nifty500(cache_dir)
-    raise ValueError(f"Unknown universe '{name}' (use nifty50, nifty500, or --symbols)")
+    if name not in universe_names():
+        raise ValueError(f"Unknown universe '{name}' (use one of: {', '.join(universe_names())}, "
+                         "or --symbols)")
+    cache = Path(cache_dir) / "universe" / f"{name}.txt"
+    if cache.exists() and time.time() - cache.stat().st_mtime < MAX_AGE_DAYS * 86400:
+        return cache.read_text(encoding="utf-8").split()
+    try:
+        symbols = (client or NSEClient()).index_constituents(name)
+    except (NSEError, KeyError, ValueError) as e:
+        if cache.exists():                       # stale beats nothing
+            return cache.read_text(encoding="utf-8").split()
+        if name == "nifty50":
+            return list(NIFTY50)
+        raise RuntimeError(f"could not download the {name} list from NSE: {e}") from e
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text("\n".join(symbols), encoding="utf-8")
+    return symbols

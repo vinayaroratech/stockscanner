@@ -60,7 +60,7 @@ def test_config_params_reach_the_scan(monkeypatch, tmp_path, capsys):
     idx = pd.bdate_range(end="2026-12-22", periods=80)
     df = pd.DataFrame({"Open": close, "High": close * 1.01, "Low": close * 0.99, "Close": close,
                        "Volume": np.r_[np.full(79, 1e6), 2.5e6]}, index=idx)
-    monkeypatch.setattr(cli, "fetch_history", lambda *a, **k: ({"AAA": df}, []))
+    monkeypatch.setattr(cli, "get_history", lambda *a, **k: ({"AAA": df}, []))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["scan", "--symbols", "AAA", "--scans", "volume_spike"]) == 0
     assert "AAA" in capsys.readouterr().out                       # ratio 2.5 >= default 2.0

@@ -1,9 +1,12 @@
-﻿"""Command line interface.
+"""Command line interface.
 
     stockscanner list
     stockscanner scan --scans breakout52w,volume_spike
     stockscanner backtest --scans volume_spike --horizon 10
     stockscanner init-config            # writes stockscanner.yaml with every default
+    stockscanner data update            # download NSE bhavcopies + corporate actions
+    stockscanner data check             # data quality report
+    stockscanner data info
 
 Settings come from the config file (see config.py); command-line flags override it.
 """
@@ -12,15 +15,17 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from rich.console import Console
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeRemainingColumn
 from rich.table import Table
 
 from . import __version__
 from .config import DEFAULT_FILE, Config, ConfigError, default_config_yaml, load_config
-from .data.provider import fetch_history
-from .data.universe import load_universe
+from .data.sources import SOURCES, get_history
+from .data.universe import load_universe, universe_names
 from .engine import run_scans
 from .scans import REGISTRY
 
@@ -44,13 +49,28 @@ def _build_parser() -> argparse.ArgumentParser:
     ic.add_argument("--path", default=DEFAULT_FILE)
     ic.add_argument("--force", action="store_true", help="overwrite an existing file")
 
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--universe", help="nifty50 | nifty500")
-    common.add_argument("--symbols", help="comma-separated NSE symbols (overrides --universe)")
+    data_opts = argparse.ArgumentParser(add_help=False)
+    data_opts.add_argument("--universe", help=" | ".join(universe_names()))
+    data_opts.add_argument("--symbols", help="comma-separated NSE symbols (overrides --universe)")
+    data_opts.add_argument("--period", help="history to use, e.g. 2y or 5y")
+    data_opts.add_argument("--cache-dir", help="where downloaded data is stored")
+    data_opts.add_argument("--source", choices=SOURCES, help="data source (default: config, else nse)")
+
+    common = argparse.ArgumentParser(add_help=False, parents=[data_opts])
     common.add_argument("--scans", help="comma-separated scan names (default: all, or the config's list)")
-    common.add_argument("--period", help="history to download, e.g. 2y or 5y")
-    common.add_argument("--cache-dir", help="where downloaded data is cached")
-    common.add_argument("--refresh", action="store_true", help="ignore the cache and re-download")
+    common.add_argument("--refresh", action="store_true",
+                        help="re-download (yahoo) or re-fetch corporate actions (nse)")
+    common.add_argument("--no-update", action="store_true",
+                        help="nse: use the stored data as is, without downloading new days")
+
+    d = sub.add_parser("data", help="manage the local NSE data store")
+    dsub = d.add_subparsers(dest="data_cmd", required=True)
+    du = dsub.add_parser("update", parents=[data_opts],
+                         help="download missing bhavcopies and corporate actions")
+    du.add_argument("--refresh-actions", action="store_true", help="re-fetch all corporate actions")
+    dc = dsub.add_parser("check", parents=[data_opts], help="report data quality issues")
+    dc.add_argument("--csv", help="write every issue to this CSV path")
+    dsub.add_parser("info", parents=[data_opts], help="what is stored locally")
 
     p = sub.add_parser("scan", parents=[common], help="run scans on the latest data")
     p.add_argument("--all", action="store_true", help="a stock must match ALL listed scans")
@@ -85,6 +105,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         cfg = load_config(args.config)
+    except ConfigError as e:
+        console.print(f"[red]Config error:[/red] {e}")
+        return 2
+    if args.cmd == "data":
+        return _data(args, cfg)
+
+    try:
         names = _split(args.scans) or cfg.scans or list(REGISTRY)
         unknown = [n for n in names if n not in REGISTRY]
         if unknown:
@@ -98,15 +125,114 @@ def main(argv: list[str] | None = None) -> int:
     return _scan(args, cfg, names)
 
 
+@contextmanager
+def _progress(label: str):
+    """Yields a callback(i, n, day) that drives a progress bar, shown only once work starts."""
+    bar = Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(),
+                   TimeRemainingColumn(), console=console, transient=True)
+    state: dict = {}
+
+    def cb(i: int, n: int, day) -> None:
+        if "task" not in state:
+            bar.start()
+            state["task"] = bar.add_task(label, total=n)
+        bar.update(state["task"], completed=i - 1, description=f"{label} {day}")
+
+    try:
+        yield cb
+    finally:
+        if "task" in state:
+            bar.stop()
+
+
+def _cache_dir(args, cfg: Config) -> Path:
+    return Path(args.cache_dir) if args.cache_dir else cfg.cache_dir
+
+
+def _symbols(args, cfg: Config) -> list[str]:
+    return _split(args.symbols) or load_universe(args.universe or cfg.universe, _cache_dir(args, cfg))
+
+
 def _load_data(args, cfg: Config, period: str):
-    cache_dir = Path(args.cache_dir) if args.cache_dir else cfg.cache_dir
-    symbols = _split(args.symbols) or load_universe(args.universe or cfg.universe, cache_dir)
-    console.print(f"Loading {len(symbols)} symbols ({period})...")
-    data, failed = fetch_history(symbols, cache_dir, period=period, refresh=args.refresh)
+    cache_dir = _cache_dir(args, cfg)
+    symbols = _symbols(args, cfg)
+    source = args.source or cfg.data_source
+    console.print(f"Loading {len(symbols)} symbols ({period}, source: {source})...")
+    with _progress("Downloading NSE bhavcopy") as cb:
+        data, failed = get_history(symbols, cache_dir, period=period, source=source,
+                                   refresh=args.refresh, update=not args.no_update, progress=cb,
+                                   log=lambda m: console.print(f"[yellow]{m}[/yellow]"))
     if failed:
         console.print(f"[yellow]No data for {len(failed)}: {', '.join(failed[:15])}"
                       f"{'...' if len(failed) > 15 else ''}[/yellow]")
     return data
+
+
+def _data(args, cfg: Config) -> int:
+    from .data.quality import check_all
+    from .data.sources import update_nse
+    from .data.store import BhavStore, load_history
+
+    cache_dir = _cache_dir(args, cfg)
+    period = args.period or cfg.backtest_period
+    store = BhavStore(cache_dir)
+
+    if args.data_cmd == "update":
+        with _progress("Downloading NSE bhavcopy") as cb:
+            st = update_nse(cache_dir, period, progress=cb, refresh_actions=args.refresh_actions)
+        console.print(f"Up to {st['end']}: {st['added']} new day(s), {st['no_file']} closed day(s) "
+                      f"skipped, {len(st['errors'])} error(s).")
+        for err in st["errors"][:10]:
+            console.print(f"[yellow]  {err}[/yellow]")
+        if st.get("actions_error"):
+            console.print(f"[yellow]Corporate actions not refreshed: {st['actions_error']}[/yellow]")
+        elif "actions" in st:
+            console.print(f"{st['actions']} split/bonus events stored.")
+            for r in st.get("unparsed_actions", [])[:10]:
+                console.print(f"[yellow]  not understood: {r.get('symbol')} {r.get('exDate')} "
+                              f"{r.get('subject')}[/yellow]")
+        return 1 if st["errors"] and not st["added"] else 0
+
+    if args.data_cmd == "info":
+        years, last = store.years(), store.last_date()
+        if not years:
+            console.print("No NSE data stored yet. Run `stockscanner data update`.")
+            return 0
+        days = store.dates()
+        from .data.corporate_actions import CorporateActionStore
+        ca = CorporateActionStore(cache_dir)
+        console.print(f"Store: {store.root}\nTrading days: {len(days)} ({min(days)} to {last})\n"
+                      f"Years: {', '.join(map(str, years))}\n"
+                      f"Split/bonus events: {len(ca.load())} (fetched {ca.last_fetch()})")
+        return 0
+
+    # check
+    if store.last_date() is None:
+        console.print("No NSE data stored yet. Run `stockscanner data update`.")
+        return 1
+    symbols = _symbols(args, cfg)
+    data, failed = load_history(symbols, cache_dir, period=period)
+    issues = check_all(data)
+    for s in failed:
+        issues.loc[len(issues)] = [s, "no_data", "", "symbol not found in the store"]
+    if issues.empty:
+        console.print(f"[green]No issues in {len(data)} symbols.[/green]")
+        return 0
+    counts = issues["check"].value_counts()
+    console.print(f"{len(issues)} issue(s) in {issues['symbol'].nunique()} of {len(symbols)} symbols: "
+                  + ", ".join(f"{k}={v}" for k, v in counts.items()))
+    table = Table()
+    for c in issues.columns:
+        table.add_column(c)
+    for _, r in issues.head(50).iterrows():
+        table.add_row(*map(str, r))
+    console.print(table)
+    if len(issues) > 50:
+        console.print(f"[dim]... {len(issues) - 50} more (use --csv)[/dim]")
+    if args.csv:
+        issues.to_csv(args.csv, index=False)
+        console.print(f"Saved {args.csv}")
+    return 0
 
 
 def _scan(args, cfg: Config, names: list[str]) -> int:
