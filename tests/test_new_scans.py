@@ -1,4 +1,4 @@
-﻿import numpy as np
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -311,26 +311,73 @@ def test_ttm_squeeze_on_and_release():
     assert run("ttm_squeeze_on", wild) is None
 
 
-def _vcp_frame():
-    pre = np.linspace(60, 140, 300)
-    key_x = [0, 15, 30, 45, 55, 65, 75, 89]
-    key_y = [140, 160, 138, 158, 146, 157, 152, 156]
-    leg = np.interp(np.arange(90), key_x, key_y)
-    close = np.r_[pre, leg]
-    vol = np.full(len(close), 1e6)
-    vol[300 + 30:300 + 71] = 6e5          # dry-up through the last pullbacks
-    vol[-1] = 1.6e6
-    return frame(close, pad=0.002, vol=vol)
+def _vcp_frame(base_y=(150, 160, 140, 159, 148, 158, 156), today=None, after=()):
+    """300-bar uptrend, a 90-bar base with peaks at 160 / 159 / 158 and shrinking pullbacks
+    (12.5% -> 6.9% -> 2.8%) on drying volume, then `today` as (open, high, low, close, volume)
+    and any later bars in `after`."""
+    pre = np.linspace(60, 150, 300)
+    base = np.interp(np.arange(90), [0, 10, 25, 40, 52, 65, 89], base_y)
+    df = frame(np.r_[pre, base], pad=0.002, vol=1e6)
+    set_row(df, slice(300 + 66, 390), Volume=6e5)            # dry-up in the current contraction
+    rows = ([today] if today else []) + list(after)
+    if rows:
+        idx = pd.bdate_range(df.index[-1] + pd.offsets.BDay(), periods=len(rows))
+        extra = pd.DataFrame(rows, columns=["Open", "High", "Low", "Close", "Volume"], index=idx)
+        df = pd.concat([df, extra])
+    return df
 
 
-def test_vcp_minervini():
+BREAKOUT = (156.5, 160.6, 156.0, 160.2, 2.2e6)              # +2.7% green, 1.4% above the 158 pivot
+
+
+def test_vcp_breakout_matches_on_the_breakout_day_only():
+    df = _vcp_frame(today=BREAKOUT, after=[(160.4, 162.0, 159.8, 161.5, 2.0e6)])
+    r = run("vcp_minervini", df.iloc[:-1])
+    assert r is not None
+    assert r["pivot"] == pytest.approx(158 * 1.002, rel=1e-3)
+    assert r["pullbacks_pct"].count("->") == 2 and r["vol_ratio"] >= 1.5
+    assert run("vcp_minervini", df) is None                   # next day: the breakout is no longer fresh
+    assert run("vcp_minervini", df.iloc[:-2]) is None         # the day before: still below the pivot
+    assert prefix_hits("vcp_minervini", df, start=380) == [len(df) - 1]
+
+
+@pytest.mark.parametrize("today, why", [
+    ((161.0, 161.5, 158.6, 159.0, 2.2e6), "red candle above the pivot"),
+    ((156.5, 162.0, 156.0, 158.7, 2.2e6), "closes in the lower half of its range"),
+    ((156.5, 160.6, 156.0, 160.2, 1.0e6), "no volume surge"),
+    ((158.0, 167.0, 158.0, 166.8, 2.2e6), "more than 5% above the pivot"),
+    ((156.5, 157.5, 155.0, 157.0, 2.2e6), "still below the pivot"),
+])
+def test_vcp_breakout_rejects_weak_or_late_breakouts(today, why):
+    assert run("vcp_minervini", _vcp_frame(today=today)) is None, why
+
+
+def test_vcp_stale_base_after_breakout_and_down_day_does_not_match():
+    # The HAL case (29 Dec 2026): it broke out of the base weeks ago, ran up, and today is a
+    # high-volume red candle that still closes above the old pivot. Neither scan may match.
+    rally = [(160 + i, 162 + i, 159 + i, 161 + i, 1.5e6) for i in range(12)]
+    down = (171.0, 171.0, 164.0, 165.0, 2.5e6)
+    df = _vcp_frame(today=BREAKOUT, after=[*rally, down])
+    assert run("vcp_minervini", df) is None
+    assert run("vcp_setup", df) is None
+
+
+def test_vcp_setup_matches_while_the_base_forms():
     df = _vcp_frame()
-    r = run("vcp_minervini", df)
-    assert r is not None and "->" in r["pullbacks_pct"]
-    noisy_vol = df.copy(); noisy_vol["Volume"] = 1e6
-    assert run("vcp_minervini", noisy_vol) is None                # no volume dry-up / surge
-    assert run("vcp_minervini", frame(np.linspace(60, 160, 390), pad=0.002)) is None  # no pullbacks
-    assert run("vcp_minervini", frame(np.linspace(60, 160, 200))) is None             # too short
+    r = run("vcp_setup", df)
+    assert r is not None
+    assert 0 < r["below_pivot_pct"] <= 8 and r["vol_dry_ratio"] <= 0.8
+    assert run("vcp_setup", _vcp_frame(today=BREAKOUT)) is None     # broke out: no longer a setup
+
+
+def test_vcp_requires_shrinking_pullbacks_and_dry_volume():
+    deeper = (150, 160, 140, 159, 136, 158, 156)                  # second pullback deeper than the first
+    assert run("vcp_setup", _vcp_frame(deeper)) is None
+    assert run("vcp_minervini", _vcp_frame(deeper, today=BREAKOUT)) is None
+    loud = _vcp_frame(today=BREAKOUT); loud["Volume"] = 1e6       # no dry-up
+    assert run("vcp_minervini", loud) is None
+    assert run("vcp_minervini", frame(np.linspace(60, 160, 390), pad=0.002)) is None   # no pullbacks
+    assert run("vcp_minervini", frame(np.linspace(60, 160, 200))) is None              # too short
 
 
 # ---------------------------------------------------------------- candles

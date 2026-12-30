@@ -28,6 +28,7 @@ All notable changes are recorded here. The format follows
 - Release workflow: pushing a `v*` tag publishes to PyPI with trusted publishing and
   creates a GitHub release from the changelog.
 - Each scan now has a category (its module), included in the daily results.
+- `vcp_setup`: a VCP base still forming just below its pivot, for a watch list.
 - Dashboard: previous/next session buttons and ←/→ keys, disabled at the oldest and
   latest session, and a "Back to latest" button on earlier sessions.
 - Setup guide (`docs/SETUP.md`: every repository setting, secret and variable, forks,
@@ -37,6 +38,12 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- `vcp_minervini` matched stale bases and down days: on 29 Dec 2026 it flagged HAL on a
+  -3.4% high-volume red candle, weeks after HAL had left the base. It now matches only the
+  breakout day itself: a first close above the pivot (at most 5% above), a green candle
+  closing in the upper half of its range, and volume at least 1.5x the 50-day average.
+  The base must keep tightening into the current pullback, with volume drying up.
+- The README said 46 scans; there are 45.
 - The warning sign and rupee symbols in the README were double-encoded.
 - A non-JSON reply from NSE's website API (bot protection, expired cookies) is retried
   with fresh cookies and no longer crashes the update. If corporate actions still can't

@@ -10,7 +10,7 @@
 
 **[Today's results on the dashboard →](https://vinayaroratech.github.io/stockscanner/)**
 
-stockscanner runs 46 technical scans (breakouts, momentum, volume, trend, chart and
+stockscanner runs 45 technical scans (breakouts, momentum, volume, trend, chart and
 candlestick patterns) over daily price data, and measures what actually happened after
 every past signal, so you can see which scans have an edge and which don't.
 
@@ -156,7 +156,7 @@ Command-line flags override the file. Unknown scans or parameters are rejected w
 | Momentum | `rsi_macd`, `rsi_range`, `rsi_rising`, `rsi_ma_cross`, `rsi_divergence`, `cci_range`, `high_momentum`, `macd_hist_neg` |
 | Trend | `short_term_bullish` (Ichimoku), `higher_highs` (SuperTrend), `lower_highs`, `aroon_bullish`, `golden_cross`, `ma_cross`, `ma_reversal`, `trendline_support`, `atr_trailing_buy`, `psar_rsi_reversal` |
 | Volume | `volume_spike`, `lowest_volume`, `vsa` (volume spread analysis) |
-| Patterns | `vcp_minervini`, `ttm_squeeze_release`, `ttm_squeeze_on`, `nr7`, `inside_bar` |
+| Patterns | `vcp_minervini` (breakout), `vcp_setup` (forming), `ttm_squeeze_release`, `ttm_squeeze_on`, `nr7`, `inside_bar` |
 | Candlesticks | `hammer`, `shooting_star`, `bullish_engulfing`, `bearish_engulfing`, `morning_star`, `evening_star` |
 | Price action | `rising_3d`, `super_gainer`, `gap_up` |
 
@@ -215,7 +215,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for what a scan pull request needs: tests
 
 ## Roadmap
 
-- [x] 46 scans, backtest, config, CLI
+- [x] 45 scans, backtest, config, CLI
 - [x] NSE official daily data (bhavcopy), corporate-action adjustment, holiday calendar
 - [x] Free daily pipeline on GitHub Actions
 - [x] Public results dashboard (GitHub Pages) and Telegram alerts
